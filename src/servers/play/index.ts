@@ -2,10 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { LocalMcpEntry } from "../../registry/types.js";
 import { logger } from "../../logger.js";
-import { serviceAccountHttp, jsonResult, errorResult, readOnly, dateSchema, type GoogleHttp } from "../../lib/google.js";
+import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, dateSchema, type GoogleHttp } from "../../lib/google.js";
 
 /**
- * Google Play (solo lectura): Play Developer Reporting API (vitals: crashes, ANR,
+ * Google Play (lectura + responder reseñas): Play Developer Reporting API (vitals: crashes, ANR,
  * errores agrupados) y Android Publisher API (reseñas). La service account debe estar
  * invitada en Play Console con permisos de ver datos de la app / ver información de la app.
  */
@@ -146,6 +146,31 @@ function createPlayServer(http: GoogleHttp): McpServer {
         const data = await http.get(`${PUBLISHER}/applications/${package_name}/reviews`, params);
         const empty = !data || Object.keys(data as object).length === 0;
         return jsonResult(empty ? { reviews: [], note: "No reviews in the last 7 days." } : data);
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "play_reply_review",
+    {
+      title: "Reply to a Play review",
+      description: "Publish (or replace) the developer reply to a review. Public and visible to the user; max 350 characters.",
+      inputSchema: {
+        package_name: pkg,
+        review_id: z.string().describe("reviewId from play_reviews"),
+        reply_text: z.string().min(1).max(350),
+      },
+      annotations: write,
+    },
+    async ({ package_name, review_id, reply_text }) => {
+      try {
+        return jsonResult(
+          await http.post(`${PUBLISHER}/applications/${package_name}/reviews/${encodeURIComponent(review_id)}:reply`, {
+            replyText: reply_text,
+          }),
+        );
       } catch (e) {
         return errorResult((e as Error).message);
       }

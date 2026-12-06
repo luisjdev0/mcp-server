@@ -2,15 +2,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { LocalMcpEntry } from "../../registry/types.js";
 import { logger } from "../../logger.js";
-import { serviceAccountHttp, jsonResult, errorResult, readOnly, dateSchema, type GoogleHttp } from "../../lib/google.js";
+import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, destructive, dateSchema, type GoogleHttp } from "../../lib/google.js";
 
 /**
- * Google Search Console (solo lectura). La service account debe añadirse como usuario
+ * Google Search Console (lectura + gestionar sitemaps). La service account debe añadirse como usuario
  * en cada propiedad (Search Console → Configuración → Usuarios y permisos).
  */
 const API = "https://www.googleapis.com/webmasters/v3";
 const INSPECT = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
-const SCOPES = ["https://www.googleapis.com/auth/webmasters.readonly"];
+const SCOPES = ["https://www.googleapis.com/auth/webmasters"];
 
 const site = z
   .string()
@@ -78,6 +78,42 @@ function createSearchConsoleServer(http: GoogleHttp): McpServer {
     async ({ site_url }) => {
       try {
         return jsonResult(await http.get(`${API}/sites/${encodeURIComponent(site_url)}/sitemaps`));
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "gsc_submit_sitemap",
+    {
+      title: "Submit sitemap",
+      description: "Submit (or resubmit) a sitemap URL for a property.",
+      inputSchema: { site_url: site, sitemap_url: z.string().url() },
+      annotations: write,
+    },
+    async ({ site_url, sitemap_url }) => {
+      try {
+        await http.put(`${API}/sites/${encodeURIComponent(site_url)}/sitemaps/${encodeURIComponent(sitemap_url)}`);
+        return jsonResult({ ok: true, submitted: sitemap_url });
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "gsc_delete_sitemap",
+    {
+      title: "Delete sitemap",
+      description: "Remove a submitted sitemap from a property.",
+      inputSchema: { site_url: site, sitemap_url: z.string().url() },
+      annotations: destructive,
+    },
+    async ({ site_url, sitemap_url }) => {
+      try {
+        await http.delete(`${API}/sites/${encodeURIComponent(site_url)}/sitemaps/${encodeURIComponent(sitemap_url)}`);
+        return jsonResult({ ok: true, deleted: sitemap_url });
       } catch (e) {
         return errorResult((e as Error).message);
       }

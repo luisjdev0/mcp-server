@@ -1,9 +1,11 @@
 // Obtiene UNA vez el refresh token de AdMob (la API no admite service accounts).
 // Uso (en tu PC, no en el servidor):
 //   ADMOB_CLIENT_ID=... ADMOB_CLIENT_SECRET=... node scripts/admob-auth.mjs
+// Con --write-env guarda el token en .env en vez de imprimirlo.
 // El cliente OAuth debe ser de tipo "Aplicación de escritorio" y la AdMob API
 // debe estar habilitada en su proyecto de GCP. Imprime ADMOB_REFRESH_TOKEN.
 import http from "node:http";
+import { appendFileSync } from "node:fs";
 import { OAuth2Client } from "google-auth-library";
 
 const { ADMOB_CLIENT_ID: id, ADMOB_CLIENT_SECRET: secret } = process.env;

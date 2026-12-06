@@ -2,10 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { LocalMcpEntry } from "../../registry/types.js";
 import { logger } from "../../logger.js";
-import { serviceAccountHttp, jsonResult, errorResult, readOnly, type GoogleHttp } from "../../lib/google.js";
+import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, type GoogleHttp } from "../../lib/google.js";
 
 /**
- * Firebase (solo lectura) con la service account compartida.
+ * Firebase (lectura + publicar Remote Config) con la service account compartida.
  *
  * - Firebase Management API: proyectos y apps.
  * - Remote Config: plantilla vigente y versiones.
@@ -20,8 +20,8 @@ const MGMT = "https://firebase.googleapis.com/v1beta1";
 const RC = "https://firebaseremoteconfig.googleapis.com/v1";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2";
 const SCOPES = [
-  "https://www.googleapis.com/auth/firebase.readonly",
-  "https://www.googleapis.com/auth/cloud-platform.read-only",
+  "https://www.googleapis.com/auth/firebase",
+  "https://www.googleapis.com/auth/cloud-platform",
   "https://www.googleapis.com/auth/bigquery",
 ];
 
@@ -87,6 +87,36 @@ function createFirebaseServer(http: GoogleHttp): McpServer {
     async ({ project_id, page_size }) => {
       try {
         return jsonResult(await http.get(`${RC}/projects/${project_id}/remoteConfig:listVersions`, { pageSize: page_size ?? 10 }));
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "firebase_remote_config_publish",
+    {
+      title: "Publish Remote Config template",
+      description:
+        "Publish a full Remote Config template (replaces the current one!). Fetches the current ETag automatically so concurrent edits are rejected. " +
+        "Pass the complete template (parameters, conditions, parameterGroups) — start from firebase_remote_config_get and modify it. " +
+        "Use validate_only=true first to dry-run.",
+      inputSchema: {
+        project_id: projectId,
+        template: z.record(z.unknown()).describe("Full RemoteConfig template object"),
+        validate_only: z.boolean().optional(),
+      },
+      annotations: write,
+    },
+    async ({ project_id, template, validate_only }) => {
+      try {
+        const url = `${RC}/projects/${project_id}/remoteConfig`;
+        const { headers } = await http.getWithHeaders(url);
+        const etag = headers["etag"];
+        if (!etag) return errorResult("No ETag returned by Remote Config; aborting.");
+        const { etag: _ignored, ...body } = template as Record<string, unknown>;
+        const res = await http.put(validate_only ? `${url}?validateOnly=true` : url, body, { "If-Match": etag });
+        return jsonResult({ ok: true, validated_only: !!validate_only, result: res });
       } catch (e) {
         return errorResult((e as Error).message);
       }

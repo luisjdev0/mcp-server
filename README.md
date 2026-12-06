@@ -178,16 +178,18 @@ Para activarlo:
 Si ni `FREELANCER_OAUTH_TOKEN` ni `FREELANCER_ACCOUNTS` están definidos, este MCP se
 omite del arranque.
 
-### `/play`, `/firebase`, `/search-console`, `/admob` (locales, solo lectura)
+### `/play`, `/firebase`, `/search-console`, `/admob` (locales)
 
 Cuatro MCPs que hablan HTTP directo con APIs de Google (código en `src/servers/*`,
-cliente compartido en `src/lib/google.ts`). Todos son de **solo lectura**: no hay tools
-que publiquen, respondan reseñas ni cambien configuración. Cada uno se omite del arranque
+cliente compartido en `src/lib/google.ts`). Lectura más acciones puntuales:
+`play_reply_review` (responder reseñas), `firebase_remote_config_publish` (publica la plantilla
+con ETag; admite `validate_only`) y `gsc_submit_sitemap`/`gsc_delete_sitemap`. AdMob es solo
+lectura (su API no permite más). Las tools de escritura llevan `readOnlyHint: false`. Cada uno se omite del arranque
 si falta su configuración.
 
 | Ruta | Tools | Credenciales |
 |---|---|---|
-| `/play` | `play_list_apps`, `play_crash_rate`, `play_anr_rate`, `play_error_issues`, `play_reviews` | service account (`GOOGLE_SA_KEY_HOST_PATH`) invitada en Play Console |
+| `/play` | `play_list_apps`, `play_crash_rate`, `play_anr_rate`, `play_error_issues`, `play_reviews`, `play_reply_review` | service account (`GOOGLE_SA_KEY_HOST_PATH`) invitada en Play Console |
 | `/firebase` | `firebase_list_projects`, `firebase_list_apps`, `firebase_remote_config_get`, `firebase_remote_config_versions`, `firebase_crashlytics_top_issues` | misma service account, rol Firebase Viewer |
 | `/search-console` | `gsc_list_sites`, `gsc_search_analytics`, `gsc_list_sitemaps`, `gsc_inspect_url` | misma service account, añadida a cada propiedad |
 | `/admob` | `admob_list_accounts`, `admob_list_apps`, `admob_network_report`, `admob_mediation_report` | OAuth de usuario (`ADMOB_*`); la API no admite service accounts |
