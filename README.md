@@ -78,13 +78,13 @@ cualquiera de los dos en el header `Authorization: Bearer <token>`.
    clientes que claude.ai registre dinámicamente, para no perderlos en cada
    reinicio del contenedor).
 3. En claude.ai: **Settings → Connectors → Add custom connector**, con la URL
-   del MCP que quieras conectar, ej. `https://mcp.tudominio.com/appflowy`.
+   del MCP que quieras conectar, ej. `https://mcp.tudominio.com/analytics`.
 4. Claude.ai se auto-registra como cliente OAuth (Dynamic Client Registration)
    y te redirige a una pantalla de login (`/authorize`) servida por este
    gateway. Ingresa `OAUTH_ADMIN_USER`/`OAUTH_ADMIN_PASSWORD`.
 5. Listo: claude.ai guarda el access/refresh token y los renueva solo. El
-   login vale para **todo el gateway** (cualquier path `/echo`, `/appflowy`,
-   `/dbhub`), así que solo hace falta hacerlo una vez aunque agregues el
+   login vale para **todo el gateway** (cualquier path `/echo`, `/analytics`,
+   `/freelancer`), así que solo hace falta hacerlo una vez aunque agregues el
    conector para más de un MCP.
 
 **Notas de seguridad:**
@@ -94,7 +94,7 @@ cualquiera de los dos en el header `Authorization: Bearer <token>`.
   rota `OAUTH_JWT_SECRET` (cierra la sesión de todos los conectores
   registrados, no solo uno).
 - `OAUTH_ADMIN_PASSWORD` viaja en texto plano en `.env`, igual que
-  `APPFLOWY_PASSWORD`: nunca subas `.env` al repo (ya está en `.gitignore`).
+  cualquier otro secreto: nunca subas `.env` al repo (ya está en `.gitignore`).
 - Al ser un único usuario, no hay scopes por conector: todo login OAuth
   equivale a un token estático con scope `*`.
 
@@ -121,7 +121,7 @@ cualquiera de los dos en el header `Authorization: Bearer <token>`.
 
 Para un MCP que no implementamos nosotros y corre como su propio servicio
 (otro contenedor, otro proceso), se usa una entrada `kind: "proxy"` en vez de
-`kind: "local"` — ver `src/servers/appflowy` como ejemplo real. El patrón:
+`kind: "local"` — ver `src/servers/analytics` como ejemplo real. El patrón:
 
 1. Agrega el servicio como container aparte en `docker-compose.yml`, sin
    publicar su puerto al host (solo alcanzable por `app` en la red interna).
@@ -129,7 +129,7 @@ Para un MCP que no implementamos nosotros y corre como su propio servicio
    público, `target` con la URL interna + su endpoint, y opcionalmente
    `upstreamAuthHeader` con el token/credencial que esa app necesita).
 3. Agrega la entrada al `registry` (se filtra sola si falta configuración,
-   igual que appflowy).
+   igual que analytics).
 
 Nuestro middleware de auth (`MCP_AUTH_TOKENS`, scope = `name` del MCP) protege
 el path público antes de reenviar; `mountProxy` reemplaza el header
@@ -146,111 +146,9 @@ Pruébalo con el [MCP Inspector](https://github.com/modelcontextprotocol/inspect
 apuntando a `http://localhost:3000/echo` con el header
 `Authorization: Bearer <tu-token>`.
 
-### `/appflowy` (proxy a [CAREEMER/appflowy-mcp](https://github.com/CAREEMER/appflowy-mcp))
-
-Reverse proxy hacia el servidor MCP de AppFlowy Cloud (imagen Docker
-`m2n2/appflowy-mcp`, levantada como servicio `appflowy-mcp` en
-`docker-compose.yml`). Expone 23 tools para operar workspaces, páginas,
-bloques, bases de datos y papelera/favoritos de AppFlowy.
-
-Para activarlo:
-
-1. Completa en `.env`: `APPFLOWY_BASE_URL`, `APPFLOWY_EMAIL`, `APPFLOWY_PASSWORD`
-   (cuenta de servicio de tu AppFlowy Cloud) y `APPFLOWY_MCP_INTERNAL_TOKEN`
-   (secreto interno entre este gateway y el sidecar, generado con
-   `openssl rand -hex 32`).
-2. Da a un token de `MCP_AUTH_TOKENS` acceso al scope `appflowy`
-   (ej. `MCP_AUTH_TOKENS=token-general:*` ya incluye todo; o
-   `token-limitado:appflowy` para un token restringido solo a este MCP).
-3. `docker compose up -d` levanta ambos servicios; el cliente MCP se conecta
-   a `https://mcp.dominio.com/appflowy` con `Authorization: Bearer <su-token>`
-   — nunca ve `APPFLOWY_MCP_INTERNAL_TOKEN`, que solo viaja entre `app` y
-   `appflowy-mcp` dentro de la red de docker-compose.
-
-Si `APPFLOWY_MCP_INTERNAL_TOKEN` no está definido, este MCP se omite del
-arranque (el resto del gateway sigue funcionando normalmente).
-
-### `/dbhub` (proxy a [bytebase/dbhub](https://github.com/bytebase/dbhub))
-
-Reverse proxy hacia DBHub (imagen Docker `bytebase/dbhub`, levantada como
-servicio `dbhub-mcp` en modo `--transport http`). Expone tools genéricas de
-base de datos (`execute_sql`, `search_objects`) contra Postgres, MySQL, SQL
-Server, MariaDB o SQLite según el DSN que le pases.
-
-**Importante:** DBHub no autentica a sus clientes HTTP por diseño propio — por
-eso nunca se publica su puerto al host en `docker-compose.yml`; nuestra propia
-auth (`MCP_AUTH_TOKENS`, scope `dbhub`) es la única protección delante de él.
-
-Para activarlo:
-
-1. Completa en `.env`: `DBHUB_DSN` con la cadena de conexión a la base que
-   quieras exponer (usa un usuario de solo lectura salvo que necesites que el
-   MCP escriba). Si la BD corre en el mismo host (fuera de Docker), usa
-   `host.docker.internal` en vez de `localhost`.
-2. Da a un token de `MCP_AUTH_TOKENS` acceso al scope `dbhub`.
-3. `docker compose up -d`; el cliente MCP se conecta a
-   `https://mcp.dominio.com/dbhub` con `Authorization: Bearer <su-token>`.
-
-Si `DBHUB_DSN` no está definido, este MCP se omite del arranque.
-
-### `/cerebro` (local, reimplementación contra las APIs del ecosistema [cerebro](https://github.com/luisjdev0/cerebro), privado)
-
-A diferencia de `/appflowy`, `/dbhub` y `/analytics`, este MCP **no es un proxy a un
-sidecar**: el ecosistema cerebro (monorepo de 7 paquetes; antes un único paquete
-`knowledgeos`) ya corre como sus propios servicios en otro lugar (ver `DEPLOY.md` de
-ese repo), y su cliente MCP oficial (`cerebro-mcp`) solo habla stdio. Como ese repo
-es privado y no se modifica desde aquí, `src/servers/cerebro` reimplementa los mismos
-tools hablando HTTP directo contra esas APIs — mismo contrato, mismos endpoints, sin
-lógica de negocio propia (vive toda en `cerebro-memory`/`cerebro-docs`/`cerebro-flows`/
-`cerebro-auth`):
-
-- `memory_*` (siempre activas si el MCP está habilitado): `memory_search`,
-  `memory_remember`, `memory_update`, `memory_forget`, `memory_link`,
-  `memory_related`, `memory_timeline`, `memory_contexts`, `memory_create_context`,
-  `memory_stats` — contra la API de `cerebro-memory` (memoria persistente,
-  Postgres+pgvector).
-- `docs_*` (solo si `CEREBRO_DOCS_URL` está configurada): `docs_create_category`,
-  `docs_categories`, `docs_save`, `docs_get`, `docs_search`, `docs_list`,
-  `docs_update`, `docs_patch_section`, `docs_delete`, `docs_archive`,
-  `docs_unarchive`, `docs_list_archived`, `docs_history` — contra la API de
-  `cerebro-docs` (repositorio de documentos Markdown completos, versionados).
-- `flow_*` (solo si `CEREBRO_FLOWS_URL` está configurada): `flow_create_category`,
-  `flow_categories`, `flow_validate`, `flow_save`, `flow_get`, `flow_list`,
-  `flow_update`, `flow_delete`, `flow_start`, `flow_next`,
-  `flow_approve_checkpoint`, `flow_reject_checkpoint`, `flow_abort` — contra la API
-  de `cerebro-flows` (procesos/checklists con pasos, decisiones y checkpoints de
-  aprobación).
-- `auth_*` (solo si `CEREBRO_AUTH_URL` está configurada): `auth_create_user`,
-  `auth_list_users`, `auth_create_group`, `auth_set_group_scopes`,
-  `auth_add_group_member`, `auth_create_token`, `auth_list_tokens`,
-  `auth_revoke_token` — contra la API de `cerebro-auth` (identidades, grupos y
-  tokens del ecosistema). **Ojo**: `auth_create_token` emite credenciales reales de
-  acceso — actívalas solo si vas a gestionar tokens/usuarios desde el MCP.
-
-Para activar `memory_*`:
-
-1. Completa en `.env`: `CEREBRO_MEMORY_URL` (URL de la API de cerebro-memory ya
-   desplegada) y `CEREBRO_TOKEN` (un token con scopes `read,write,admin` y sin
-   `--contexts` -- acceso completo a todos los contextos -- creado con
-   `cerebro token create mcp-gateway --scopes read,write,admin`). Los nombres
-   anteriores `KNOWLEDGEOS_API_URL`/`KNOWLEDGEOS_API_TOKEN` siguen funcionando como
-   fallback si ya los tenías configurados.
-2. Da a un token de `MCP_AUTH_TOKENS` acceso al scope `cerebro`.
-3. El cliente MCP se conecta a `https://mcp.dominio.com/cerebro` con
-   `Authorization: Bearer <su-token>` — nunca ve `CEREBRO_TOKEN`.
-
-Si `CEREBRO_MEMORY_URL`/`KNOWLEDGEOS_API_URL` o `CEREBRO_TOKEN`/`KNOWLEDGEOS_API_TOKEN`
-no están definidos, todo el MCP `/cerebro` se omite del arranque.
-
-Para activar además `docs_*`/`flow_*`/`auth_*` (opcionales, cada uno requiere su
-propio servicio desplegado aparte): completa `CEREBRO_DOCS_URL`/`CEREBRO_FLOWS_URL`/
-`CEREBRO_AUTH_URL` en `.env` (los tres reusan el mismo `CEREBRO_TOKEN`). Cada grupo
-de tools se activa de forma independiente -- si una de las tres no está definida,
-`/cerebro` sigue funcionando igual con el resto.
-
 ### `/freelancer` (local, port de [godesigntech/freelancer-mcp-server](https://github.com/godesigntech/freelancer-mcp-server), MIT)
 
-Igual que `/cerebro`, este MCP **no es un proxy a un sidecar**: es un port 1:1 (mismos
+Este MCP **no es un proxy a un sidecar**: es un port 1:1 (mismos
 nombres de tools, mismos endpoints) del servidor de terceros de arriba, reimplementado
 para hablar HTTP directo contra la API pública de `freelancer.com` en vez de correr su
 paquete npm (stdio-only) en un contenedor aparte. Se auditó el código original línea por
@@ -279,3 +177,26 @@ Para activarlo:
 
 Si ni `FREELANCER_OAUTH_TOKEN` ni `FREELANCER_ACCOUNTS` están definidos, este MCP se
 omite del arranque.
+
+### `/play`, `/firebase`, `/search-console`, `/admob` (locales, solo lectura)
+
+Cuatro MCPs que hablan HTTP directo con APIs de Google (código en `src/servers/*`,
+cliente compartido en `src/lib/google.ts`). Todos son de **solo lectura**: no hay tools
+que publiquen, respondan reseñas ni cambien configuración. Cada uno se omite del arranque
+si falta su configuración.
+
+| Ruta | Tools | Credenciales |
+|---|---|---|
+| `/play` | `play_list_apps`, `play_crash_rate`, `play_anr_rate`, `play_error_issues`, `play_reviews` | service account (`GOOGLE_SA_KEY_HOST_PATH`) invitada en Play Console |
+| `/firebase` | `firebase_list_projects`, `firebase_list_apps`, `firebase_remote_config_get`, `firebase_remote_config_versions`, `firebase_crashlytics_top_issues` | misma service account, rol Firebase Viewer |
+| `/search-console` | `gsc_list_sites`, `gsc_search_analytics`, `gsc_list_sitemaps`, `gsc_inspect_url` | misma service account, añadida a cada propiedad |
+| `/admob` | `admob_list_accounts`, `admob_list_apps`, `admob_network_report`, `admob_mediation_report` | OAuth de usuario (`ADMOB_*`); la API no admite service accounts |
+
+Limitaciones a tener en cuenta:
+
+- **Crashlytics no tiene API REST pública.** `firebase_crashlytics_top_issues` lee el export
+  a BigQuery; si no está activado, devuelve el error de tabla inexistente.
+- **Play vitals** devuelve vacío si la app está por debajo del umbral de volumen de Google.
+  `play_reviews` solo ve los últimos 7 días (límite de la API).
+- Los permisos de la service account se conceden en cada producto (Play Console, Firebase,
+  Search Console); no se pueden dar desde este repo.

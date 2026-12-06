@@ -2,10 +2,12 @@ services:
   app:
     build: .
     env_file: .env
+    environment:
+      # Service account compartida por /play, /firebase y /search-console (solo lectura).
+      # La ruta del host se monta como archivo de solo lectura; nunca va en la imagen.
+      GOOGLE_SA_KEY_PATH: /secrets/google-sa.json
     restart: unless-stopped
     depends_on:
-      - appflowy-mcp
-      - dbhub-mcp
       - analytics-mcp
     # Solo se publica en localhost: el Caddy ya instalado en el servidor
     # hace reverse_proxy hacia 127.0.0.1:${HOST_PORT} y gestiona TLS/dominio.
@@ -15,33 +17,7 @@ services:
       # Persiste los clientes OAuth (custom connector) registrados dinámicamente
       # por claude.ai (ver auth/oauth.ts) entre reinicios del contenedor.
       - oauth_data:/app/data
-
-  # MCP de terceros (https://github.com/CAREEMER/appflowy-mcp). No se publica
-  # a host: solo es alcanzable por "app" dentro de la red interna de compose,
-  # que la reenvía bajo /appflowy con su propia capa de auth.
-  appflowy-mcp:
-    image: m2n2/appflowy-mcp:latest
-    restart: unless-stopped
-    environment:
-      APPFLOWY_BASE_URL: ${APPFLOWY_BASE_URL}
-      APPFLOWY_EMAIL: ${APPFLOWY_EMAIL}
-      APPFLOWY_PASSWORD: ${APPFLOWY_PASSWORD}
-      APPFLOWY_MCP_TOKENS: '[{"token":"${APPFLOWY_MCP_INTERNAL_TOKEN}","name":"gateway","scopes":[]}]'
-
-  # MCP de terceros (https://github.com/bytebase/dbhub). Tampoco se publica a
-  # host: DBHub no autentica a sus clientes HTTP por diseño, así que solo debe
-  # ser alcanzable dentro de la red de compose, detrás de nuestra propia auth
-  # en /dbhub.
-  dbhub-mcp:
-    image: bytebase/dbhub:latest
-    restart: unless-stopped
-    command:
-      - --transport
-      - http
-      - --port
-      - "8080"
-      - --dsn
-      - ${DBHUB_DSN}
+      - ${GOOGLE_SA_KEY_HOST_PATH:-./secrets/google-sa-key.json}:/secrets/google-sa.json:ro
 
   # MCP oficial de Google (https://github.com/googleanalytics/google-analytics-mcp)
   # más tools de escritura propias (ver docker/analytics-mcp/admin_write_tools.py):

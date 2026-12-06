@@ -15,9 +15,9 @@ export interface LocalMcpEntry {
 export interface ProxiedMcpEntry {
   kind: "proxy";
   name: string;
-  /** Path público donde se monta, ej. "/appflowy". */
+  /** Path público donde se monta, ej. "/analytics". */
   path: string;
-  /** URL completa del endpoint MCP downstream, ej. "http://appflowy-mcp:8000/mcp". */
+  /** URL completa del endpoint MCP downstream, ej. "http://analytics-mcp:8080/mcp". */
   target: string;
   /** Valor completo del header Authorization a inyectar hacia el servicio downstream (su propio esquema de auth). */
   upstreamAuthHeader?: string;

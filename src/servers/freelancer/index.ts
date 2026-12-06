@@ -6,8 +6,7 @@ import { logger } from "../../logger.js";
 /**
  * Integra Freelancer.com (buscar/pujar proyectos, mensajes, skills y perfiles de
  * especialidad). Existe un servidor de terceros para esto (npm `freelancer-mcp-server`,
- * github.com/godesigntech/freelancer-mcp-server, MIT), pero es stdio-only -- igual que
- * cerebro-mcp -- así que en vez de correrlo como sidecar con un bridge stdio→HTTP, esta
+ * github.com/godesigntech/freelancer-mcp-server, MIT), pero es stdio-only, así que en vez de correrlo como sidecar con un bridge stdio→HTTP, esta
  * carpeta es un port 1:1 de sus mismas tools (mismos nombres/schemas/endpoints) hablando
  * HTTP directo contra la API pública de freelancer.com (`kind: "local"`, sin dependencia
  * del paquete de terceros ni contenedor extra). Auditado línea por línea antes de portarlo:
@@ -164,7 +163,7 @@ export function createFreelancerServer(accounts: Map<string, string>): McpServer
   const server = new McpServer({ name: "freelancer", version: "1.0.0" });
   const defaultAccount = accounts.keys().next().value as string;
 
-  // Estado por sesión (una instancia de McpServer por sesión, igual que cerebro):
+  // Estado por sesión (una instancia de McpServer por sesión):
   // catálogo de skills (~3000 entradas, dato público) cacheado tras la primera consulta.
   let jobCatalogue: FreelancerJob[] | null = null;
 
@@ -239,8 +238,8 @@ export function createFreelancerServer(accounts: Map<string, string>): McpServer
     }
     let data: FreelancerApiResponse<T> | undefined;
     try {
-      // Response.json() tipa como Promise<unknown> con el lib config de este proyecto
-      // (ver la misma nota en servers/cerebro/index.ts); todo caller aquí ya maneja el
+      // Response.json() tipa como Promise<unknown> con el lib config de este proyecto;
+      // todo caller aquí ya maneja el
       // shape ApiResponse<T> de Freelancer.
       data = (await res.json()) as FreelancerApiResponse<T>;
     } catch {

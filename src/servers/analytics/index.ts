@@ -8,7 +8,7 @@ import { logger } from "../../logger.js";
  * solo habla stdio, así que corre envuelto en un sidecar propio (contenedor
  * `analytics-mcp`, ver docker/analytics-mcp/) que reexpone el mismo Server
  * object sobre Streamable HTTP con el SDK oficial de MCP para Python — no es
- * un binario de terceros que ya hable HTTP como appflowy/dbhub, sino nuestro
+ * un binario de terceros que ya hable HTTP, sino nuestro
  * wrapper alrededor de un paquete oficial. El sidecar le añade además tools
  * de escritura propias (ver docker/analytics-mcp/admin_write_tools.py) que el
  * paquete oficial no trae, así que el acceso combina reporting de solo
