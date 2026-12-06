@@ -6,6 +6,8 @@ services:
       # Service account compartida por /play, /firebase y /search-console (solo lectura).
       # La ruta del host se monta como archivo de solo lectura; nunca va en la imagen.
       GOOGLE_SA_KEY_PATH: /secrets/google-sa.json
+      # HOME escribible para el MCP embebido de Play (guarda ~/.google-play-developer-mcp).
+      HOME: /app/data
     restart: unless-stopped
     depends_on:
       - analytics-mcp

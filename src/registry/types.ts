@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 
 /** MCP implementado en este proyecto con el SDK, montado directamente como transporte HTTP. */
 export interface LocalMcpEntry {
@@ -8,7 +9,7 @@ export interface LocalMcpEntry {
   /** Path público donde se monta, ej. "/echo". */
   path: string;
   /** Crea una instancia nueva del servidor MCP (una por sesión). */
-  createServer: () => McpServer;
+  createServer: () => McpServer | Server;
 }
 
 /** MCP de terceros que corre como su propio servicio (ej. contenedor sidecar) y al que solo hacemos reverse proxy. */

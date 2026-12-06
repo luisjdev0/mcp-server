@@ -181,10 +181,7 @@ omite del arranque.
 ### `/play`, `/firebase`, `/search-console`, `/admob` (locales)
 
 Cuatro MCPs que hablan HTTP directo con APIs de Google (código en `src/servers/*`,
-cliente compartido en `src/lib/google.ts`). Lectura más acciones puntuales:
-`play_reply_review` (responder reseñas), `firebase_remote_config_publish` (publica la plantilla
-con ETag; admite `validate_only`) y `gsc_submit_sitemap`/`gsc_delete_sitemap`. AdMob es solo
-lectura (su API no permite más). Las tools de escritura llevan `readOnlyHint: false`. Cada uno se omite del arranque
+cliente compartido en `src/lib/google.ts`). `/play` embebe el paquete `google-play-developer-mcp` (150 tools: publicar versiones, fichas, suscripciones, pedidos/reembolsos, reseñas, usuarios, vitals). `/firebase` añade a la lectura `firebase_remote_config_publish`/`_rollback`, `firebase_send_notification` (FCM) y `firebase_bigquery_query` (solo SELECT). `/search-console` permite enviar/borrar sitemaps. AdMob es solo lectura (su API no permite más). Cada uno se omite del arranque
 si falta su configuración.
 
 | Ruta | Tools | Credenciales |

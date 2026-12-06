@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { LocalMcpEntry } from "../../registry/types.js";
 import { logger } from "../../logger.js";
-import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, type GoogleHttp } from "../../lib/google.js";
+import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, destructive, type GoogleHttp } from "../../lib/google.js";
 
 /**
  * Firebase (lectura + publicar Remote Config) con la service account compartida.
@@ -18,6 +18,7 @@ import { serviceAccountHttp, jsonResult, errorResult, readOnly, write, type Goog
  */
 const MGMT = "https://firebase.googleapis.com/v1beta1";
 const RC = "https://firebaseremoteconfig.googleapis.com/v1";
+const FCM = "https://fcm.googleapis.com/v1";
 const BQ = "https://bigquery.googleapis.com/bigquery/v2";
 const SCOPES = [
   "https://www.googleapis.com/auth/firebase",
@@ -117,6 +118,86 @@ function createFirebaseServer(http: GoogleHttp): McpServer {
         const { etag: _ignored, ...body } = template as Record<string, unknown>;
         const res = await http.put(validate_only ? `${url}?validateOnly=true` : url, body, { "If-Match": etag });
         return jsonResult({ ok: true, validated_only: !!validate_only, result: res });
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "firebase_remote_config_rollback",
+    {
+      title: "Roll back Remote Config",
+      description: "Roll back Remote Config to a previous version number (see firebase_remote_config_versions). Creates a new version with that content.",
+      inputSchema: { project_id: projectId, version_number: z.string().regex(/^\d+$/) },
+      annotations: destructive,
+    },
+    async ({ project_id, version_number }) => {
+      try {
+        return jsonResult(await http.post(`${RC}/projects/${project_id}/remoteConfig:rollback`, { versionNumber: version_number }));
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "firebase_send_notification",
+    {
+      title: "Send FCM notification",
+      description:
+        "Send a push notification via Firebase Cloud Messaging to exactly one target: a topic, a device token or a condition (e.g. \"'news' in topics\"). " +
+        "Use validate_only=true to dry-run. Real sends reach real users.",
+      inputSchema: {
+        project_id: projectId,
+        topic: z.string().optional(),
+        token: z.string().optional(),
+        condition: z.string().optional(),
+        title: z.string().max(200),
+        body: z.string().max(1000),
+        data: z.record(z.string()).optional().describe("Custom string key/values"),
+        validate_only: z.boolean().optional(),
+      },
+      annotations: write,
+    },
+    async ({ project_id, topic, token, condition, title, body, data, validate_only }) => {
+      try {
+        const targets = [topic, token, condition].filter(Boolean);
+        if (targets.length !== 1) return errorResult("Provide exactly one of topic, token or condition.");
+        const message: Record<string, unknown> = { notification: { title, body }, ...(data ? { data } : {}) };
+        if (topic) message.topic = topic;
+        if (token) message.token = token;
+        if (condition) message.condition = condition;
+        return jsonResult(await http.post(`${FCM}/projects/${project_id}/messages:send`, { message, validate_only: !!validate_only }));
+      } catch (e) {
+        return errorResult((e as Error).message);
+      }
+    },
+  );
+
+  server.registerTool(
+    "firebase_bigquery_query",
+    {
+      title: "BigQuery query (Firebase exports)",
+      description:
+        "Run a read-only SQL query (SELECT/WITH) in a project's BigQuery, e.g. Crashlytics (`<project>.firebase_crashlytics.<package>_ANDROID`) " +
+        "or Analytics exports. Billed bytes capped at 2 GiB per query.",
+      inputSchema: { project_id: projectId, sql: z.string().min(6).max(8000), max_results: z.number().int().min(1).max(1000).optional() },
+      annotations: readOnly,
+    },
+    async ({ project_id, sql, max_results }) => {
+      try {
+        const q = sql.trim().replace(/;+\s*$/, "");
+        if (!/^(select|with)\b/i.test(q) || q.includes(";")) return errorResult("Only a single SELECT/WITH statement is allowed.");
+        return jsonResult(
+          await http.post(`${BQ}/projects/${project_id}/queries`, {
+            query: q,
+            useLegacySql: false,
+            maxResults: max_results ?? 200,
+            timeoutMs: 25_000,
+            maximumBytesBilled: String(2 * 1024 ** 3),
+          }),
+        );
       } catch (e) {
         return errorResult((e as Error).message);
       }
